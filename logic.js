@@ -87,6 +87,39 @@
     if (!(Number(raw.durationMinutes) > 0)) {
       errors.push("The paper has no time allowed (durationMinutes).");
     }
+    if (raw.resultsUrl != null && raw.resultsUrl !== "") {
+      if (!/^https:\/\//.test(String(raw.resultsUrl))) {
+        errors.push("The results address must start with https://.");
+      }
+    }
+    if (raw.feedback != null) {
+      if (!Array.isArray(raw.feedback)) {
+        errors.push("The feedback questions must be a list.");
+      } else {
+        var seenIds = {};
+        raw.feedback.forEach(function (f, i) {
+          var n = "Feedback question " + (i + 1);
+          if (!f || typeof f !== "object") {
+            errors.push(n + " is empty.");
+            return;
+          }
+          if (!isText(f.id)) errors.push(n + " has no id.");
+          else if (seenIds[f.id]) errors.push(n + " has the same id as another.");
+          else seenIds[f.id] = true;
+          if (!isText(f.label)) errors.push(n + " has no label.");
+          if (f.type !== "rating" && f.type !== "text") {
+            errors.push(n + " must be of type rating or text.");
+          } else if (f.type === "rating") {
+            var lo = f.min == null ? 1 : Number(f.min);
+            var hi = f.max == null ? 5 : Number(f.max);
+            var whole = Math.floor(lo) === lo && Math.floor(hi) === hi;
+            if (!whole || !(hi > lo) || hi - lo > 10) {
+              errors.push(n + " needs a whole-number scale, such as 1 to 5.");
+            }
+          }
+        });
+      }
+    }
     if (!Array.isArray(raw.questions) || raw.questions.length === 0) {
       errors.push("The paper has no questions.");
       return errors;
@@ -132,6 +165,22 @@
       title: isText(raw.title) ? raw.title : "Glasgow Neuro Mock",
       durationSeconds: Math.round(Number(raw.durationMinutes) * 60),
       sample: Boolean(raw.sample),
+      collectEmail: Boolean(raw.collectEmail),
+      resultsUrl: isText(raw.resultsUrl) ? String(raw.resultsUrl).trim() : "",
+      feedback: (raw.feedback || []).map(function (f) {
+        var rating = f.type === "rating";
+        return {
+          id: f.id,
+          type: f.type,
+          label: f.label,
+          required: f.required == null ? rating : Boolean(f.required),
+          min: rating ? (f.min == null ? 1 : Number(f.min)) : null,
+          max: rating ? (f.max == null ? 5 : Number(f.max)) : null,
+          lowLabel: f.lowLabel || "",
+          highLabel: f.highLabel || "",
+          maxLength: rating ? null : Number(f.maxLength) || 1000,
+        };
+      }),
       questions: raw.questions.map(function (q, i) {
         var distractors = q.rationale_distractors || {};
         var options = LETTERS.filter(function (l) {
@@ -184,9 +233,25 @@
 
   /* ---- an attempt ------------------------------------------------------- */
 
-  function newAttempt(paper, nowMs) {
+  function randomId() {
+    var out = "";
+    var chars = "abcdefghjkmnpqrstuvwxyz23456789";
+    for (var i = 0; i < 16; i += 1) {
+      out += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return out;
+  }
+
+  function newAttempt(paper, nowMs, extras) {
+    extras = extras || {};
     return {
       paperId: paper.id,
+      // One id per attempt, so a result sent twice lands on one row, not two.
+      attemptId: extras.attemptId || randomId(),
+      email: String(extras.email || "").trim(),
+      feedback: {},
+      feedbackDone: false,
+      sent: false,
       startedAt: nowMs,
       deadline: nowMs + paper.durationSeconds * 1000,
       index: 0,
@@ -280,6 +345,64 @@
       g.weak = g.percent < PASS_PERCENT;
       return g;
     });
+  }
+
+  /* ---- collecting results ------------------------------------------------ */
+
+  function validEmail(text) {
+    var t = String(text || "").trim();
+    return t.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t);
+  }
+
+  /* Which screen an attempt belongs on. Feedback sits between submit and score. */
+  function stageOf(paper, attempt, nowMs) {
+    if (!attempt) return "start";
+    if (!isSubmitted(attempt) && !isOverdue(attempt, nowMs)) return "exam";
+    if (paper.feedback.length > 0 && !attempt.feedbackDone) return "feedback";
+    return "review";
+  }
+
+  /* Ids of required feedback questions that have no usable answer yet. */
+  function missingFeedback(paper, values) {
+    values = values || {};
+    return paper.feedback
+      .filter(function (f) {
+        if (!f.required) return false;
+        var v = values[f.id];
+        if (f.type === "rating") {
+          var n = Number(v);
+          return !(v != null && v !== "" && n >= f.min && n <= f.max);
+        }
+        return !isText(v);
+      })
+      .map(function (f) {
+        return f.id;
+      });
+  }
+
+  /* Exactly what is sent to the committee for one finished attempt. */
+  function buildSubmission(paper, attempt) {
+    var marked = markPaper(paper, attempt);
+    return {
+      attemptId: attempt.attemptId,
+      paperId: paper.id,
+      email: attempt.email,
+      startedAt: new Date(attempt.startedAt).toISOString(),
+      submittedAt: new Date(attempt.submittedAt).toISOString(),
+      takenSeconds: marked.takenSeconds,
+      correct: marked.correct,
+      total: marked.total,
+      percent: marked.percent,
+      answers: marked.rows.map(function (r) {
+        return r.chosen;
+      }),
+      feedback: paper.feedback.map(function (f) {
+        var v = (attempt.feedback || {})[f.id];
+        if (f.type === "rating") v = v == null || v === "" ? "" : Number(v);
+        else v = String(v == null ? "" : v).trim().slice(0, f.maxLength);
+        return { id: f.id, label: f.label, value: v };
+      }),
+    };
   }
 
   /* ---- highlights ------------------------------------------------------- */
@@ -379,6 +502,11 @@
       a.highlights = a.highlights || {};
       a.index = Number(a.index) || 0;
       a.submittedAt = a.submittedAt || null;
+      a.attemptId = a.attemptId || randomId();
+      a.email = a.email || "";
+      a.feedback = a.feedback || {};
+      a.feedbackDone = Boolean(a.feedbackDone);
+      a.sent = Boolean(a.sent);
       return a;
     } catch (e) {
       return null;
@@ -424,5 +552,9 @@
     loadAttempt: loadAttempt,
     saveAttempt: saveAttempt,
     clearAttempt: clearAttempt,
+    validEmail: validEmail,
+    stageOf: stageOf,
+    missingFeedback: missingFeedback,
+    buildSubmission: buildSubmission,
   };
 });

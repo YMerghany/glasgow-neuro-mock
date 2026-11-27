@@ -47,6 +47,7 @@
         if (k === "class") node.className = v;
         else if (k === "text") node.textContent = v;
         else if (k.slice(0, 2) === "on") node.addEventListener(k.slice(2), v);
+        else if (k === "checked") node.checked = Boolean(v);
         else node.setAttribute(k, v === true ? "" : v);
       });
     }
@@ -637,31 +638,92 @@
             )
           ),
           el(
-            "div",
-            { class: "start-actions" },
-            el(
-              "button",
-              {
-                class: "btn btn-primary btn-lg",
-                type: "button",
-                onclick: startAttempt,
+            "form",
+            {
+              class: "start-form",
+              novalidate: true,
+              onsubmit: function (e) {
+                e.preventDefault();
+                startAttempt();
               },
-              "Start the mock",
-              icon("arrowRight")
+            },
+            paper.collectEmail
+              ? el(
+                  "div",
+                  { class: "field" },
+                  el("label", { for: "email", text: "Your email address" }),
+                  el("input", {
+                    id: "email",
+                    name: "email",
+                    type: "email",
+                    inputmode: "email",
+                    autocomplete: "email",
+                    autocapitalize: "off",
+                    spellcheck: "false",
+                    maxlength: "254",
+                    required: true,
+                    "aria-describedby": "start-fine email-error",
+                  }),
+                  el("p", {
+                    class: "field-error",
+                    id: "email-error",
+                    role: "alert",
+                    hidden: true,
+                  })
+                )
+              : null,
+            el(
+              "div",
+              { class: "start-actions" },
+              el(
+                "button",
+                { class: "btn btn-primary btn-lg", type: "submit" },
+                "Start the mock",
+                icon("arrowRight")
+              )
             )
           ),
-          el("p", {
-            class: "start-fine",
-            text: "Nothing you enter leaves this device. You will see your score and the explanations as soon as you submit.",
-          })
+          el("p", { class: "start-fine", id: "start-fine", text: startNotice() })
         )
       )
     );
     window.scrollTo(0, 0);
   }
 
+  /* Says plainly where a person's data goes, for each way the paper can be set up. */
+  function startNotice() {
+    if (paper.resultsUrl) {
+      return (
+        (paper.collectEmail ? "Your email, answers, score" : "Your answers, score") +
+        " and feedback are sent to the Glasgow Neuro committee when you finish." +
+        (paper.feedback.length
+          ? " You will see your score and the explanations after a short feedback question."
+          : " You will see your score and the explanations as soon as you submit.")
+      );
+    }
+    if (paper.collectEmail || paper.feedback.length) {
+      return "Trial mode: results are not being sent anywhere yet. Everything stays on this device.";
+    }
+    return "Nothing you enter leaves this device. You will see your score and the explanations as soon as you submit.";
+  }
+
   function startAttempt() {
-    attempt = L.newAttempt(paper, Date.now());
+    var email = "";
+    if (paper.collectEmail) {
+      var input = document.getElementById("email");
+      var error = document.getElementById("email-error");
+      email = input ? input.value.trim() : "";
+      if (!L.validEmail(email)) {
+        error.textContent = email
+          ? "That does not look like an email address. Check it and try again."
+          : "Enter your email address to start.";
+        error.hidden = false;
+        input.setAttribute("aria-invalid", "true");
+        input.focus();
+        return;
+      }
+    }
+    attempt = L.newAttempt(paper, Date.now(), { email: email });
     ui.hideMode = false;
     ui.shownFor = null;
     save();
@@ -1152,7 +1214,7 @@
     save();
     ui.filter = "all";
     ui.open = {};
-    renderReview();
+    showAfterExam();
     say(
       auto
         ? "Time is up. Your paper has been submitted."
@@ -1230,11 +1292,227 @@
     }
   });
 
+  /* ---- feedback and sending results --------------------------------------- */
+
+  function showAfterExam() {
+    if (L.stageOf(paper, attempt, Date.now()) === "feedback") renderFeedback();
+    else renderReview();
+  }
+
+  /*
+   * Send this attempt to the committee's sheet. Resolves true once the sheet
+   * has confirmed it (or there is nowhere to send to), false if it failed.
+   * The sheet files each attempt under its id, so sending twice is harmless.
+   */
+  function sendResults() {
+    var mine = attempt;
+    if (!paper.resultsUrl || !mine || mine.sent) return Promise.resolve(true);
+    var controller = window.AbortController ? new AbortController() : null;
+    var timeout = window.setTimeout(function () {
+      if (controller) controller.abort();
+    }, 15000);
+    return window
+      .fetch(paper.resultsUrl, {
+        method: "POST",
+        // text/plain keeps this a "simple" request, which the sheet accepts
+        // from any site without a separate permission check.
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(L.buildSubmission(paper, mine)),
+        redirect: "follow",
+        signal: controller ? controller.signal : undefined,
+      })
+      .then(function (response) {
+        return response.ok ? response.json() : null;
+      })
+      .then(function (reply) {
+        window.clearTimeout(timeout);
+        if (!reply || reply.ok !== true) return false;
+        mine.sent = true;
+        if (mine === attempt) save();
+        return true;
+      })
+      .catch(function () {
+        window.clearTimeout(timeout);
+        return false;
+      });
+  }
+
+  /* A result that could not be sent earlier is retried whenever there is a chance. */
+  function sendQuietly() {
+    if (!attempt || !paper || !paper.resultsUrl || attempt.sent) return;
+    if (L.stageOf(paper, attempt, Date.now()) !== "review") return;
+    sendResults();
+  }
+  window.addEventListener("online", sendQuietly);
+
+  function feedbackField(f, values, onChange) {
+    if (f.type === "rating") {
+      var scale = el("div", { class: "rating" });
+      for (var n = f.min; n <= f.max; n += 1) {
+        scale.appendChild(
+          el(
+            "label",
+            { class: "rating-opt" },
+            el("input", {
+              type: "radio",
+              name: "fb-" + f.id,
+              value: String(n),
+              checked: Number(values[f.id]) === n,
+              onchange: (function (value) {
+                return function () {
+                  onChange(f.id, value);
+                };
+              })(n),
+            }),
+            el("span", { text: String(n) })
+          )
+        );
+      }
+      return el(
+        "fieldset",
+        { class: "fb-field", id: "fb-" + f.id },
+        el("legend", { text: f.label }),
+        scale,
+        f.lowLabel || f.highLabel
+          ? el(
+              "div",
+              { class: "rating-ends", "aria-hidden": "true" },
+              el("span", { text: f.lowLabel }),
+              el("span", { text: f.highLabel })
+            )
+          : null
+      );
+    }
+    var area = el("textarea", {
+      id: "fb-input-" + f.id,
+      rows: "4",
+      maxlength: String(f.maxLength),
+      oninput: function (e) {
+        onChange(f.id, e.target.value);
+      },
+    });
+    area.value = values[f.id] || "";
+    return el(
+      "div",
+      { class: "fb-field", id: "fb-" + f.id },
+      el("label", {
+        for: "fb-input-" + f.id,
+        text: f.label + (f.required ? "" : " (optional)"),
+      }),
+      area
+    );
+  }
+
+  function renderFeedback() {
+    screen = "feedback";
+    stopTimer();
+    var values = Object.assign({}, attempt.feedback);
+    var failures = 0;
+
+    var status = el("p", { class: "fb-status", role: "alert", hidden: true });
+    var sendLabel = el("span", { text: "Send and see my score" });
+    var sendBtn = el(
+      "button",
+      { class: "btn btn-primary btn-lg", type: "submit" },
+      sendLabel,
+      icon("arrowRight")
+    );
+    var skipBtn = el("button", {
+      class: "link",
+      type: "button",
+      hidden: true,
+      text: "See my score now and send later",
+      onclick: function () {
+        goToScore();
+      },
+    });
+
+    function goToScore() {
+      attempt.feedbackDone = true;
+      save();
+      renderReview();
+    }
+
+    function onChange(id, value) {
+      values[id] = value;
+      attempt.feedback = Object.assign({}, values);
+      save();
+      status.hidden = true;
+    }
+
+    function onSubmit(e) {
+      e.preventDefault();
+      var missing = L.missingFeedback(paper, values);
+      if (missing.length) {
+        status.textContent = "Please answer the question above first.";
+        status.hidden = false;
+        var first = document.querySelector(
+          "#fb-" + missing[0] + " input, #fb-" + missing[0] + " textarea"
+        );
+        if (first) first.focus();
+        return;
+      }
+      attempt.feedback = Object.assign({}, values);
+      save();
+      sendBtn.disabled = true;
+      sendLabel.textContent = "Sending…";
+      status.hidden = true;
+      sendResults().then(function (ok) {
+        if (screen !== "feedback") return;
+        if (ok) {
+          goToScore();
+          return;
+        }
+        failures += 1;
+        sendBtn.disabled = false;
+        sendLabel.textContent = "Try again";
+        status.textContent =
+          "We could not send your feedback. Check your connection and try again.";
+        status.hidden = false;
+        if (failures >= 2) skipBtn.hidden = false;
+      });
+    }
+
+    app.replaceChildren(
+      el(
+        "header",
+        { class: "topbar" },
+        el(
+          "div",
+          { class: "topbar-inner" },
+          brand(),
+          el("div", { class: "topbar-right" }, themeButton())
+        )
+      ),
+      el(
+        "main",
+        { class: "fb-main" },
+        el(
+          "form",
+          { class: "fb-card", novalidate: true, onsubmit: onSubmit },
+          el("p", { class: "label", text: "Before you see your score" }),
+          el("h2", { class: "fb-title", text: "Quick feedback" }),
+          el("p", {
+            class: "fb-intro",
+            text: "Your paper is in. Answer this and your score and the explanations will appear.",
+          }),
+          paper.feedback.map(function (f) {
+            return feedbackField(f, values, onChange);
+          }),
+          status,
+          el("div", { class: "fb-actions" }, sendBtn, skipBtn)
+        )
+      )
+    );
+    window.scrollTo(0, 0);
+  }
+
   /* ---- review screen ----------------------------------------------------- */
 
   function renderReview() {
     screen = "review";
     stopTimer();
+    sendQuietly();
     var marked = L.markPaper(paper, attempt);
 
     var when = new Date(attempt.submittedAt).toLocaleDateString("en-GB", {
@@ -1713,7 +1991,7 @@
       attempt = L.submitAttempt(attempt, Date.now());
       save();
     }
-    if (L.isSubmitted(attempt)) renderReview();
+    if (L.isSubmitted(attempt)) showAfterExam();
     else renderExam();
   }
 

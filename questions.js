@@ -24,6 +24,26 @@ window.MOCK_PAPER = {
   title: "Glasgow Neuro Mock",
   durationMinutes: 15,
   sample: true,
+
+  // Collecting results. resultsUrl is the Google Sheet web app address that
+  // receives each finished attempt. Empty it to keep everything on the device.
+  collectEmail: true,
+  resultsUrl:
+    "https://script.google.com/macros/s/AKfycbyUSkH91YpX2_hSQHWi_1SpAXEQYM3kw9ndkeM5IdoxwDsoVd7O5ddz4zBK87pKOMvA/exec",
+
+  // Asked after submitting and before the score is shown.
+  //   type "rating": a scale from min to max.   type "text": a comment box.
+  feedback: [
+    {
+      id: "goat",
+      type: "rating",
+      label: "How much is Yassien the GOAT?",
+      min: 1,
+      max: 5,
+      lowLabel: "Not at all",
+      highLabel: "Absolute GOAT",
+    },
+  ],
   questions: [
     {
       type: "sba",
