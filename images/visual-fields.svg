@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 260" role="img" aria-labelledby="t d">
+  <title id="t">Visual field chart for each eye</title>
+  <desc id="d">Two circles, one for each eye. The outer half of each circle is shaded: the left half of the left eye's field and the right half of the right eye's field.</desc>
+  <rect width="520" height="260" fill="#ffffff"/>
+  <defs>
+    <clipPath id="l"><circle cx="140" cy="118" r="88"/></clipPath>
+    <clipPath id="r"><circle cx="380" cy="118" r="88"/></clipPath>
+  </defs>
+  <!-- left eye: temporal (left) half lost -->
+  <rect x="52" y="30" width="88" height="176" fill="#0a1a2f" clip-path="url(#l)"/>
+  <circle cx="140" cy="118" r="88" fill="none" stroke="#0a1a2f" stroke-width="3"/>
+  <line x1="140" y1="30" x2="140" y2="206" stroke="#0a1a2f" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="52" y1="118" x2="228" y2="118" stroke="#54677d" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <!-- right eye: temporal (right) half lost -->
+  <rect x="380" y="30" width="88" height="176" fill="#0a1a2f" clip-path="url(#r)"/>
+  <circle cx="380" cy="118" r="88" fill="none" stroke="#0a1a2f" stroke-width="3"/>
+  <line x1="380" y1="30" x2="380" y2="206" stroke="#0a1a2f" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="292" y1="118" x2="468" y2="118" stroke="#54677d" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#0a1a2f" text-anchor="middle">
+    <text x="140" y="240">Left eye</text>
+    <text x="380" y="240">Right eye</text>
+  </g>
+</svg>
