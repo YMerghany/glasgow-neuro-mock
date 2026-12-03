@@ -92,6 +92,11 @@
         errors.push("The results address must start with https://.");
       }
     }
+    if (raw.consent != null) {
+      if (typeof raw.consent !== "object" || !isText(raw.consent.question)) {
+        errors.push("The consent question has no wording.");
+      }
+    }
     if (raw.feedback != null) {
       if (!Array.isArray(raw.feedback)) {
         errors.push("The feedback questions must be a list.");
@@ -174,6 +179,16 @@
       sample: Boolean(raw.sample),
       collectEmail: Boolean(raw.collectEmail),
       resultsUrl: isText(raw.resultsUrl) ? String(raw.resultsUrl).trim() : "",
+      // Asked on the start screen, answered Yes or No, sent with the results.
+      consent:
+        raw.consent && isText(raw.consent.question)
+          ? {
+              question: String(raw.consent.question).trim(),
+              sheetLabel: isText(raw.consent.sheetLabel)
+                ? String(raw.consent.sheetLabel).trim()
+                : String(raw.consent.question).trim(),
+            }
+          : null,
       feedback: (raw.feedback || []).map(function (f) {
         var rating = f.type === "rating";
         return {
@@ -257,6 +272,7 @@
       // One id per attempt, so a result sent twice lands on one row, not two.
       attemptId: extras.attemptId || randomId(),
       email: String(extras.email || "").trim(),
+      consent: extras.consent === "Yes" || extras.consent === "No" ? extras.consent : "",
       feedback: {},
       feedbackDone: false,
       sent: false,
@@ -404,12 +420,25 @@
       answers: marked.rows.map(function (r) {
         return r.chosen;
       }),
-      feedback: paper.feedback.map(function (f) {
-        var v = (attempt.feedback || {})[f.id];
-        if (f.type === "rating") v = v == null || v === "" ? "" : Number(v);
-        else v = String(v == null ? "" : v).trim().slice(0, f.maxLength);
-        return { id: f.id, label: f.label, value: v };
-      }),
+      // The sheet gives every item here its own column, so the consent
+      // answer travels in this list and needs no change to the sheet's script.
+      feedback: (paper.consent
+        ? [
+            {
+              id: "consent",
+              label: paper.consent.sheetLabel,
+              value: attempt.consent || "",
+            },
+          ]
+        : []
+      ).concat(
+        paper.feedback.map(function (f) {
+          var v = (attempt.feedback || {})[f.id];
+          if (f.type === "rating") v = v == null || v === "" ? "" : Number(v);
+          else v = String(v == null ? "" : v).trim().slice(0, f.maxLength);
+          return { id: f.id, label: f.label, value: v };
+        })
+      ),
     };
   }
 
@@ -512,6 +541,7 @@
       a.submittedAt = a.submittedAt || null;
       a.attemptId = a.attemptId || randomId();
       a.email = a.email || "";
+      a.consent = a.consent === "Yes" || a.consent === "No" ? a.consent : "";
       a.feedback = a.feedback || {};
       a.feedbackDone = Boolean(a.feedbackDone);
       a.sent = Boolean(a.sent);

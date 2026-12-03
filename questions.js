@@ -30,6 +30,15 @@ window.MOCK_PAPER = {
   resultsUrl:
     "https://script.google.com/macros/s/AKfycbyUSkH91YpX2_hSQHWi_1SpAXEQYM3kw9ndkeM5IdoxwDsoVd7O5ddz4zBK87pKOMvA/exec",
 
+  // Asked under the email box on the start screen. The student must choose
+  // Yes or No to start. The answer goes to the results sheet in a column
+  // named "Feedback: " followed by sheetLabel.
+  consent: {
+    question:
+      "Do you consent to the use of your answers for research or service evaluation purposes?",
+    sheetLabel: "Consent for research or service evaluation",
+  },
+
   // Asked after submitting and before the score is shown.
   //   type "rating": a scale from min to max.   type "text": a comment box.
   //   Ratings must be answered to see the score. Text boxes are optional
@@ -116,7 +125,6 @@ window.MOCK_PAPER = {
     {
       id: "unclear_questions",
       type: "text",
-      required: true,
       heading: "Anything to tell us?",
       label:
         "Were any questions unclear, or do you think an answer is wrong? Please give the question number.",
@@ -124,13 +132,11 @@ window.MOCK_PAPER = {
     {
       id: "topics_next",
       type: "text",
-      required: true,
       label: "Any topics you'd like Glasgow Neuro to cover next?",
     },
     {
       id: "other_comments",
       type: "text",
-      required: true,
       label: "Any other comments?",
     },
   ],

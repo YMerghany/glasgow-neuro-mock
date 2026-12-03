@@ -672,6 +672,38 @@
                   })
                 )
               : null,
+            paper.consent
+              ? el(
+                  "fieldset",
+                  { class: "consent", id: "consent" },
+                  el("legend", { text: paper.consent.question }),
+                  el(
+                    "div",
+                    { class: "consent-opts" },
+                    ["Yes", "No"].map(function (answer) {
+                      return el(
+                        "label",
+                        { class: "consent-opt" },
+                        el("input", {
+                          type: "radio",
+                          name: "consent",
+                          value: answer,
+                          onchange: function () {
+                            document.getElementById("consent-error").hidden = true;
+                          },
+                        }),
+                        el("span", { text: answer })
+                      );
+                    })
+                  ),
+                  el("p", {
+                    class: "field-error",
+                    id: "consent-error",
+                    role: "alert",
+                    hidden: true,
+                  })
+                )
+              : null,
             el(
               "div",
               { class: "start-actions" },
@@ -697,7 +729,9 @@
         (paper.collectEmail ? "Your email, answers, score" : "Your answers, score") +
         " and feedback are sent to the Glasgow Neuro committee when you finish." +
         (paper.feedback.length
-          ? " You will see your score and the explanations after a short feedback question."
+          ? paper.feedback.length > 1
+            ? " You will see your score and the explanations after a few feedback questions."
+            : " You will see your score and the explanations after a short feedback question."
           : " You will see your score and the explanations as soon as you submit.")
       );
     }
@@ -723,7 +757,19 @@
         return;
       }
     }
-    attempt = L.newAttempt(paper, Date.now(), { email: email });
+    var consent = "";
+    if (paper.consent) {
+      var picked = document.querySelector('input[name="consent"]:checked');
+      consent = picked ? picked.value : "";
+      if (!consent) {
+        var consentError = document.getElementById("consent-error");
+        consentError.textContent = "Choose Yes or No to start.";
+        consentError.hidden = false;
+        document.querySelector('input[name="consent"]').focus();
+        return;
+      }
+    }
+    attempt = L.newAttempt(paper, Date.now(), { email: email, consent: consent });
     ui.hideMode = false;
     ui.shownFor = null;
     save();

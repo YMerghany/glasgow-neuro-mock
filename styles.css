@@ -644,6 +644,72 @@ button:disabled {
   margin-top: 20px;
 }
 
+/* the consent question under the email box */
+.consent {
+  min-width: 0;
+  margin: 20px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.consent legend {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #ffffff;
+}
+
+.consent-opts {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.consent-opt {
+  position: relative;
+  flex: 1 1 0;
+  max-width: 140px;
+}
+
+.consent-opt input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.consent-opt span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: var(--radius-xl);
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+:where(.can-hover) .consent-opt:hover span {
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.consent-opt input:checked + span {
+  border-color: #12b8d4;
+  background: #12b8d4;
+  color: #081627;
+}
+
+.consent-opt input:focus-visible + span {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
 /* ---- feedback screen ------------------------------------------------------ */
 
 .fb-main {
