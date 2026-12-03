@@ -1387,6 +1387,7 @@
       id: "fb-input-" + f.id,
       rows: "4",
       maxlength: String(f.maxLength),
+      "aria-describedby": f.required ? "fb-hint-" + f.id : null,
       oninput: function (e) {
         onChange(f.id, e.target.value);
       },
@@ -1399,6 +1400,13 @@
         for: "fb-input-" + f.id,
         text: f.label + (f.required ? "" : " (optional)"),
       }),
+      f.required
+        ? el("p", {
+            class: "fb-hint",
+            id: "fb-hint-" + f.id,
+            text: "If you have nothing to say, type N/A.",
+          })
+        : null,
       area
     );
   }
@@ -1438,18 +1446,33 @@
       attempt.feedback = Object.assign({}, values);
       save();
       status.hidden = true;
+      var field = document.getElementById("fb-" + id);
+      if (field) field.classList.remove("is-missing");
     }
 
     function onSubmit(e) {
       e.preventDefault();
       var missing = L.missingFeedback(paper, values);
+      paper.feedback.forEach(function (f) {
+        var field = document.getElementById("fb-" + f.id);
+        if (field) field.classList.toggle("is-missing", missing.indexOf(f.id) !== -1);
+      });
       if (missing.length) {
-        status.textContent = "Please answer the question above first.";
+        status.textContent =
+          missing.length === 1
+            ? "One question still needs an answer before you can see your score. It is outlined above."
+            : missing.length +
+              " questions still need an answer before you can see your score. They are outlined above.";
         status.hidden = false;
         var first = document.querySelector(
           "#fb-" + missing[0] + " input, #fb-" + missing[0] + " textarea"
         );
-        if (first) first.focus();
+        if (first) {
+          first.focus();
+          document
+            .getElementById("fb-" + missing[0])
+            .scrollIntoView({ block: "center" });
+        }
         return;
       }
       attempt.feedback = Object.assign({}, values);
@@ -1491,13 +1514,22 @@
           "form",
           { class: "fb-card", novalidate: true, onsubmit: onSubmit },
           el("p", { class: "label", text: "Before you see your score" }),
-          el("h2", { class: "fb-title", text: "Quick feedback" }),
+          el("h2", {
+            class: "fb-title",
+            text: paper.feedback.length > 3 ? "Feedback" : "Quick feedback",
+          }),
           el("p", {
             class: "fb-intro",
-            text: "Your paper is in. Answer this and your score and the explanations will appear.",
+            text:
+              paper.feedback.length > 1
+                ? "Your paper is in. Answer these and your score and the explanations will appear."
+                : "Your paper is in. Answer this and your score and the explanations will appear.",
           }),
           paper.feedback.map(function (f) {
-            return feedbackField(f, values, onChange);
+            var field = feedbackField(f, values, onChange);
+            return f.heading
+              ? [el("h3", { class: "fb-heading", text: f.heading }), field]
+              : field;
           }),
           status,
           el("div", { class: "fb-actions" }, sendBtn, skipBtn)

@@ -97,6 +97,7 @@
         errors.push("The feedback questions must be a list.");
       } else {
         var seenIds = {};
+        var seenLabels = {};
         raw.feedback.forEach(function (f, i) {
           var n = "Feedback question " + (i + 1);
           if (!f || typeof f !== "object") {
@@ -107,6 +108,12 @@
           else if (seenIds[f.id]) errors.push(n + " has the same id as another.");
           else seenIds[f.id] = true;
           if (!isText(f.label)) errors.push(n + " has no label.");
+          else {
+            // The results sheet files each answer under its label.
+            var key = String(f.label).trim().toLowerCase();
+            if (seenLabels[key]) errors.push(n + " has the same label as another.");
+            else seenLabels[key] = true;
+          }
           if (f.type !== "rating" && f.type !== "text") {
             errors.push(n + " must be of type rating or text.");
           } else if (f.type === "rating") {
@@ -173,6 +180,7 @@
           id: f.id,
           type: f.type,
           label: f.label,
+          heading: isText(f.heading) ? String(f.heading).trim() : "",
           required: f.required == null ? rating : Boolean(f.required),
           min: rating ? (f.min == null ? 1 : Number(f.min)) : null,
           max: rating ? (f.max == null ? 5 : Number(f.max)) : null,

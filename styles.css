@@ -683,6 +683,28 @@ button:disabled {
   border-top: 1px solid var(--border);
 }
 
+.fb-heading {
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-heading);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.fb-heading + .fb-field {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.fb-field.is-missing {
+  margin: 0 -10px;
+  padding: 12px 10px;
+  border: 2px solid var(--destructive-ink);
+  border-radius: var(--radius-lg);
+}
+
 .fb-field legend,
 .fb-field label[for] {
   display: block;
@@ -690,6 +712,12 @@ button:disabled {
   font-size: 16px;
   font-weight: 600;
   line-height: 1.4;
+}
+
+.fb-hint {
+  margin-top: 4px;
+  color: var(--muted-foreground);
+  font-size: 14px;
 }
 
 .fb-field legend {
