@@ -35,7 +35,7 @@ window.MOCK_PAPER = {
   // named "Feedback: " followed by sheetLabel.
   consent: {
     question:
-      "Do you consent to the use of your answers for research or service evaluation purposes?",
+      "Do you consent to the use of your answers for research or service evaluation purposes? (All your results will be anonymised.)",
     sheetLabel: "Consent for research or service evaluation",
   },
 
